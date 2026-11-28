@@ -1,0 +1,17 @@
+{% extends 'hub_settings/_layout.html' %}
+
+{% block title %}Conversation · Assistant safety{% endblock %}
+
+{% block section %}
+{% include "sentinel/_style.html" %}
+
+<div class="hst-head sn-head">
+    <a class="hst-btn ghost sn-ico" href="{% url 'sentinel_inbox' %}" aria-label="Back to Assistant safety"><i class="fas fa-chevron-left" aria-hidden="true"></i></a>
+    <div>
+        <h2>Conversation</h2>
+        <p>{{ s.conversation_id }} · times are {{ timezone }}</p>
+    </div>
+</div>
+
+{% include "sentinel/_conversation.html" %}
+{% endblock %}

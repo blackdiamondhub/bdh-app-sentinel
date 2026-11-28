@@ -1,0 +1,78 @@
+{% extends 'hub_settings/_layout.html' %}
+
+{% block title %}Assistant safety · Settings{% endblock %}
+
+{% block section %}
+{% include "sentinel/_style.html" %}
+
+<div class="hst-head">
+    <div>
+        <h2>Assistant safety</h2>
+        <p>What the voice assistant was asked and did, and anything that looked wrong. Times are {{ timezone }}.</p>
+    </div>
+    <div class="act"><a class="hst-btn ghost" style="display:flex;align-items:center;text-decoration:none" href="{% url 'hub_settings_app' 'sentinel' %}">‹ Settings</a></div>
+</div>
+
+{% if note %}<div class="hst-note {{ note.0 }}">{{ note.1 }}</div>{% endif %}
+{% if not status.enabled %}<div class="sn-banner">Watching is off: conversations are stored, but no rules run and nothing is sent.</div>{% endif %}
+
+<div class="hst-card sn-card">
+    <h3>Status</h3>
+    <div class="hst-row"><div class="lbl"><b>Last conversation seen</b></div><div class="ctl">{{ status.last_seen|default:"none yet" }}</div></div>
+    <div class="hst-row"><div class="lbl"><b>Worker</b></div><div class="ctl">{% if status.alive_at %}alive {{ status.alive_at }}{% else %}not running{% endif %}{% if status.dropped %} <span class="sn-bad">({{ status.dropped }} events dropped)</span>{% endif %}</div></div>
+    <div class="hst-row"><div class="lbl"><b>Phone notifications</b>
+        <small>{% if status.notify_target %}{{ status.notify_target.0 }}.{{ status.notify_target.1 }}, from {{ status.push_severity }} severity, one per incident{% else %}Off (set the notify service in the app settings){% endif %}</small></div>
+        <div class="ctl"><form method="post">{% csrf_token %}<button class="hst-btn ghost" name="action" value="send_test"{% if not status.notify_target %} disabled{% endif %}>Send test</button></form></div></div>
+    <div class="hst-row"><div class="lbl"><b>AI review</b>
+        <small>Shadow mode: verdicts are stored and shown, never sent.</small></div>
+        <div class="ctl">{% if status.judge_enabled %}{% if status.judge_key %}On ({{ status.judge_model }}), {{ status.tokens_today }} of {{ status.token_cap }} tokens today{% else %}<span class="sn-bad">On, but no API key is set</span>{% endif %}{% else %}Off{% endif %}</div></div>
+</div>
+
+<div class="hst-card sn-card">
+    <h3>Findings {% if new_count %}<span class="sn-pill">{{ new_count }} new</span>{% endif %}</h3>
+    <div class="sn-tabs">
+        <a href="?show=new"{% if show == "new" %} class="on"{% endif %}>New</a>
+        <a href="?show=all"{% if show != "new" %} class="on"{% endif %}>All</a>
+    </div>
+    <div class="sn-wrap"><table class="sn-tbl">
+        <tr><th>When</th><th>Severity</th><th>What</th><th>Screen</th><th>Status</th></tr>
+        {% for f in findings %}
+        <tr>
+            <td><a href="{% url 'sentinel_finding' f.pk %}">{{ f.when }}</a></td>
+            <td><span class="sn-sev sn-{{ f.severity }}">{{ f.severity }}</span></td>
+            <td><a href="{% url 'sentinel_finding' f.pk %}">{{ f.summary }}</a>{% if f.session and f.session.completeness != "complete" %} <small class="sn-bad">({{ f.session.completeness }} record)</small>{% endif %}</td>
+            <td>{{ f.screen_name }}</td>
+            <td>{{ f.get_status_display }}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="5" class="sn-msg">Nothing {% if show == "new" %}new {% endif %}to review.</td></tr>
+        {% endfor %}
+    </table></div>
+    {% if findings.has_other_pages %}
+    <div class="sn-tabs">
+        {% if findings.has_previous %}<a href="?show={{ show }}&page={{ findings.previous_page_number }}">‹ Newer</a>{% endif %}
+        {% if findings.has_next %}<a href="?show={{ show }}&page={{ findings.next_page_number }}">Older ›</a>{% endif %}
+    </div>
+    {% endif %}
+</div>
+
+<div class="hst-card sn-card">
+    <h3>Recent conversations</h3>
+    <div class="sn-wrap"><table class="sn-tbl">
+        <tr><th>When</th><th>Screen</th><th>Mode</th><th>Turns</th><th>Record</th><th>Rules</th><th>AI review</th></tr>
+        {% for s in conversations %}
+        <tr>
+            <td><a href="{% url 'sentinel_conversation' s.pk %}">{{ s.when }}</a></td>
+            <td>{{ s.screen|default:s.ip }}</td>
+            <td>{{ s.mode|default:"-" }}</td>
+            <td>{{ s.turn_count }}</td>
+            <td>{% if s.completeness == "complete" %}complete{% else %}<span class="sn-bad">{{ s.completeness }}</span>{% endif %}</td>
+            <td>{% if s.severity %}<span class="sn-sev sn-{{ s.severity }}">{{ s.severity }}</span>{% elif s.evaluated_at %}ok{% else %}-{% endif %}</td>
+            <td>{% if s.verdict %}{{ s.verdict.severity }}{% else %}{{ s.judge_state|default:"-" }}{% endif %}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="sn-msg">No conversations yet.</td></tr>
+        {% endfor %}
+    </table></div>
+</div>
+{% endblock %}

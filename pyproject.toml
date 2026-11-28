@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bdh-app-sentinel"
+version = "0.1.0b1"
+description = "Black Diamond Hub app: watches the voice assistant's conversations and flags misuse"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.11"
+dependencies = [
+    "bdh-sdk[ha]>=0.48,<1",
+    "requests",
+]
+
+[project.urls]
+Source = "https://github.com/blackdiamondhub/bdh-app-sentinel"
+
+[project.entry-points."blackdiamondhub.plugins"]
+sentinel = "sentinel.plugin:spec"
+
+[tool.setuptools.packages.find]
+include = ["sentinel", "sentinel.*"]
+
+[tool.setuptools.package-data]
+sentinel = [
+    "templates/**/*",
+    "migrations/*.py",
+]
