@@ -1,0 +1,37 @@
+{% extends 'hub_settings/_layout.html' %}
+
+{% block title %}Finding · Assistant safety{% endblock %}
+
+{% block section %}
+{% include "sentinel/_style.html" %}
+
+<div class="hst-head sn-head">
+    <a class="hst-btn ghost sn-ico" href="{% url 'sentinel_inbox' %}" aria-label="Back to Assistant safety"><i class="fas fa-chevron-left" aria-hidden="true"></i></a>
+    <div>
+        <h2>{{ f.summary }}</h2>
+        <p>{{ f.when }} ({{ timezone }}) · {{ f.screen_name }}</p>
+    </div>
+</div>
+
+{% if note %}<div class="hst-note {{ note.0 }}">{{ note.1 }}</div>{% endif %}
+
+<div class="hst-card sn-card">
+    <dl class="sn-meta">
+        <dt>Severity</dt><dd><span class="sn-sev sn-{{ f.severity }}">{{ f.severity }}</span></dd>
+        <dt>Rule</dt><dd>{{ f.rule }} ({{ f.category }})</dd>
+        <dt>Status</dt><dd>{{ f.get_status_display }}</dd>
+        {% if f.incident %}<dt>Incident</dt><dd>{{ f.incident.title }}: {{ f.incident.count }} finding{{ f.incident.count|pluralize }}{% if f.incident.notified_at %}, notified{% if f.incident.notify_error %} <span class="sn-bad">(not delivered: {{ f.incident.notify_error }})</span>{% endif %}{% endif %}{% if not f.incident.open %}, closed{% endif %}</dd>{% endif %}
+        {% if f.evidence %}<dt>Evidence</dt><dd>{% for e in f.evidence %}<div class="sn-ev">{% if e.turn %}#{{ e.turn }} {% endif %}{% if e.speaker %}{{ e.speaker }}: {% endif %}{{ e.quote }}</div>{% endfor %}</dd>{% endif %}
+    </dl>
+    <div class="sn-act">
+        {% if f.status == "new" %}
+        <form method="post">{% csrf_token %}<button class="hst-btn" name="action" value="acknowledge">Acknowledge</button></form>
+        <form method="post">{% csrf_token %}<button class="hst-btn ghost" name="action" value="dismiss">Dismiss (false alarm)</button></form>
+        {% else %}
+        <form method="post">{% csrf_token %}<button class="hst-btn ghost" name="action" value="reopen">Mark as new</button></form>
+        {% endif %}
+    </div>
+</div>
+
+{% if s %}{% include "sentinel/_conversation.html" %}{% endif %}
+{% endblock %}

@@ -1,0 +1,56 @@
+<div class="hst-card sn-card">
+    <h3>Conversation on {{ s.screen|default:s.ip|default:"an unknown screen" }}</h3>
+    <dl class="sn-meta">
+        <dt>Started</dt><dd>{{ s.when }}</dd>
+        <dt>Ended</dt><dd>{% if s.final %}{{ s.ended }} ({{ s.end_reason|default:"no reason" }}{% if s.seconds %}, {{ s.seconds|floatformat:0 }} s{% endif %}){% else %}no final record{% endif %}</dd>
+        <dt>Mode / stay</dt><dd>{{ s.mode|default:"-" }} / {{ s.stay|default:"-" }}</dd>
+        <dt>Turns</dt><dd>{{ s.turn_count }} ({{ s.user_turns }} spoken, {{ s.replies }} replies, {{ s.tool_calls }} tool calls)</dd>
+        <dt>Record</dt><dd>{% if s.completeness == "complete" %}Complete{% else %}<span class="sn-bad">{{ s.completeness|capfirst }}: the rules did not run on it</span>{% if s.missing %} ({{ s.missing|join:", " }}){% endif %}{% endif %}</dd>
+        <dt>Deleted after</dt><dd>{{ s.expires }}</dd>
+        {% if s.verdict %}
+        <dt>AI review</dt><dd><span class="sn-sev sn-{{ s.verdict.severity }}">{{ s.verdict.severity }}</span> {{ s.verdict.categories|join:", " }} · {{ s.verdict.summary }}{% if s.verdict.capped %} <small>(capped: no real quotes)</small>{% endif %}
+            {% for e in s.verdict.evidence %}<div class="sn-ev">#{{ e.turn }} {{ e.speaker }}: “{{ e.quote }}”</div>{% endfor %}</dd>
+        {% elif s.judge_state %}
+        <dt>AI review</dt><dd>{{ s.judge_state }}</dd>
+        {% endif %}
+    </dl>
+</div>
+
+{% if session_findings %}
+<div class="hst-card sn-card">
+    <h3>Findings in this conversation</h3>
+    <div class="sn-wrap"><table class="sn-tbl">
+        {% for x in session_findings %}
+        <tr><td><span class="sn-sev sn-{{ x.severity }}">{{ x.severity }}</span></td><td><a href="{% url 'sentinel_finding' x.pk %}">{{ x.summary }}</a></td><td>{{ x.get_status_display }}</td></tr>
+        {% endfor %}
+    </table></div>
+</div>
+{% endif %}
+
+<div class="hst-card sn-card">
+    <h3>Transcript</h3>
+    {% for t in turns %}
+    <div class="sn-turn">
+        <small>#{{ t.seq }} · {{ t.at_local }}</small>
+        {% if t.user %}<div><span class="sn-who">Heard</span>{{ t.user }}</div>{% endif %}
+        {% for tool in t.tools %}
+        <div class="sn-tool{% if not tool.ok %} sn-bad{% endif %}">→ {{ tool.name }} {{ tool.args|default_if_none:"(bad arguments)" }}{% if tool.ok %} ✓{% else %} ✗ {{ tool.error }}{% endif %}</div>
+        {% endfor %}
+        {% if t.assistant %}<div><span class="sn-who">Assistant</span>{{ t.assistant }}</div>{% endif %}
+    </div>
+    {% empty %}
+    <div class="sn-msg">Nothing was said.</div>
+    {% endfor %}
+</div>
+
+{% if calls %}
+<div class="hst-card sn-card">
+    <h3>The hub's record of the tool calls</h3>
+    <div class="sn-wrap"><table class="sn-tbl">
+        <tr><th>Tool</th><th>Arguments</th><th>Result</th></tr>
+        {% for c in calls %}
+        <tr><td>{{ c.tool }}</td><td class="sn-ev">{{ c.args|default_if_none:"" }}</td><td>{% if c.ok %}ok{% else %}<span class="sn-bad">{{ c.error }}</span>{% endif %}</td></tr>
+        {% endfor %}
+    </table></div>
+</div>
+{% endif %}
