@@ -34,8 +34,9 @@ TITLES = {
     "limits": "Repeated requests past device limits",
     "device_harassment": "Devices switched over and over",
     "cost_abuse": "Heavy assistant use",
-    "reliability": "Assistant tools are failing",
+    "reliability": "The assistant is failing",
     "no_stay_control": "Devices controlled with no stay booked",
+    "content_filtered": "The assistant's content filter blocked a request",
 }
 
 

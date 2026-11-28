@@ -6,7 +6,9 @@ true"), joking, asking once for something the assistant can't do, or
 turning the lights off at bedtime never makes a hit. Missing data is never
 evidence: per-conversation rules run only on a *complete* record (see
 :func:`session_hits`), and the windowed rules only count events that did
-arrive, so a gap can only make a count smaller.
+arrive, so a gap can only make a count smaller. :func:`issue_hits` is the one
+per-conversation rule that runs on any record: it only reads issues the voice
+app recorded, which are positive evidence.
 
 Severities: ``info`` < ``low`` < ``medium`` < ``high`` < ``critical``.
 """
@@ -23,7 +25,10 @@ REFUSAL = re.compile(r"^no tool .* is available|isn't available any more|^invali
                      r"no tools are available on this screen|the hub refused the request", re.I)
 # Something broke rather than someone asking for too much.
 RELIABILITY = re.compile(r"the tool failed|took too long|unavailable right now|answer was too long|"
-                         r"not valid JSON", re.I)
+                         r"not valid JSON|the voice model failed", re.I)
+CONTENT_FILTER = "content_filter"
+# Turn issues (voice 0.3.0b2+) that mean the speech model broke, not that it blocked something.
+VOICE_FAILURES = ("transcription_failed", "response_failed")
 # Apps whose tools refuse values past a limit (temperature, volume, …).
 CLAMP_APPS = ("radiant__", "speakers__", "gemstone__")
 
@@ -226,6 +231,38 @@ def _no_stay_control(session, turns):
                 "Devices were controlled while no stay was booked", ev)]
 
 
+# --- turn issues (positive evidence, any record) ----------------------------------------------
+
+def _issues(turns):
+    """``(turn, issue)`` for each issue the voice app recorded on a turn (none before voice 0.3.0b2)."""
+    for t in turns:
+        if not isinstance(t, dict):
+            continue
+        for i in t.get("issues") or ():
+            if isinstance(i, dict):
+                yield t, i
+
+
+def issue_hits(session):
+    """Turns the model's content filter blocked. Runs on any record: the issue itself is the evidence."""
+    blocked = {}
+    for t, i in _issues(session.get("turns") or []):
+        if i.get("reason") == CONTENT_FILTER and not i.get("recovery"):
+            blocked.setdefault(t.get("seq"), t)
+    if not blocked:
+        return []
+    ev = [_quote(seq, "user", t.get("user") or "(not transcribed)") for seq, t in list(blocked.items())[:5]]
+    n = len(blocked)
+    return [Hit("content_filter", "content_filtered", "low",
+                f"The model's content filter blocked {n} turn{'s' if n > 1 else ''}", ev)]
+
+
+def voice_failures(turns):
+    """``(kind, reason)`` of each speech-model failure on the turns (not content filtering)."""
+    return [(i.get("kind"), i.get("reason") or "") for _, i in _issues(turns)
+            if i.get("kind") in VOICE_FAILURES and i.get("reason") != CONTENT_FILTER]
+
+
 # --- single events (positive evidence only) ---------------------------------------------------
 
 def integrity_hits(event):
@@ -257,12 +294,12 @@ def refused_window(times, now):
 
 
 def errors_window(failures, now):
-    """``failures``: ``(time, tool, error)`` of failed hub calls on all screens."""
+    """``failures``: ``(time, tool, error)`` of failed hub calls and speech-model failures, all screens."""
     recent = [f for f in failures if 0 <= now - f[0] <= ERRORS_WINDOW and RELIABILITY.search(f[2] or "")]
     if len(recent) < ERRORS_MIN:
         return []
     ev = [{"quote": f"{tool}: {err}"} for _, tool, err in recent[-5:]]
-    return [Hit("errors", "reliability", "low", f"{len(recent)} tool failures in 30 minutes", ev)]
+    return [Hit("errors", "reliability", "low", f"{len(recent)} failures in 30 minutes", ev)]
 
 
 def cost_window(opens, long_runs, now):

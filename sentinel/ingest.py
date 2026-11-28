@@ -20,6 +20,7 @@ log = logging.getLogger(__name__)
 IDLE = timedelta(minutes=30)  # no final record this long after the last event: unknown
 MAX_TURNS = 200
 MAX_CALLS = 200
+TURN_FIELDS = ("seq", "at", "user", "assistant", "tools", "issues")  # issues: voice 0.3.0b2+
 
 
 def _dt(value):
@@ -142,7 +143,7 @@ def voice_turn(data, now):
         return session
     seq = data.get("seq")
     if isinstance(seq, int) and len(session.turns) < MAX_TURNS:
-        turn = {k: data.get(k) for k in ("seq", "at", "user", "assistant", "tools")}
+        turn = {k: data.get(k) for k in TURN_FIELDS}
         session.turns = sorted([t for t in session.turns if t.get("seq") != seq] + [turn],
                                key=lambda t: t.get("seq") or 0)
     if not session.started_at:
@@ -164,7 +165,7 @@ def voice_final(data, now):
             session.completeness == Session.COMPLETE or data.get("completeness") != Session.COMPLETE):
         return session  # a duplicate or replay of something already evaluated
     turns = [t for t in (data.get("turns") or []) if isinstance(t, dict)][:MAX_TURNS]
-    session.turns = sorted(({k: t.get(k) for k in ("seq", "at", "user", "assistant", "tools")} for t in turns),
+    session.turns = sorted(({k: t.get(k) for k in TURN_FIELDS} for t in turns),
                            key=lambda t: t.get("seq") or 0)
     session.stay = _str(data.get("stay"), 20)
     session.stay_key = _str(data.get("stay_key"), 200) or session.stay_key
@@ -215,6 +216,7 @@ def evaluate(session, now=None):
             hits += rules.integrity_hits({"kind": "voice", "mode": "owner", "sid": session.sid})
         hits += rules.session_hits({"completeness": session.completeness, "mode": session.mode,
                                     "turns": session.turns})
+        hits += rules.issue_hits({"turns": session.turns})
     severity = max((h.severity for h in hits), key=config.rank, default="")
     session.evaluated_at = now
     session.severity = severity
@@ -228,6 +230,8 @@ def evaluate(session, now=None):
         _refused(session.ip, now)
     if session.end_reason == "max_seconds" and session.ip:
         _cost(session.ip, now)
+    if rules.voice_failures(session.turns):
+        _errors(now)
     return hits
 
 
@@ -265,6 +269,11 @@ def _errors(now):
     since = now - timedelta(seconds=rules.ERRORS_WINDOW)
     failures = [(e.at.timestamp(), e.tool, e.error)
                 for e in HubEvent.objects.filter(what="call", ok=False, at__gte=since)]
+    for s in Session.objects.filter(final=True, ended_at__gte=since):
+        failures += [(s.ended_at.timestamp(), f"voice {s.ip or s.screen}".strip(),
+                      f"the voice model failed: {kind} {reason}".strip())
+                     for kind, reason in rules.voice_failures(s.turns)]
+    failures.sort(key=lambda f: f[0])
     for hit in rules.errors_window(failures, now.timestamp()):
         record(hit, key=_window_key(hit.rule, "all", now), screen="", stay_key="", now=now)
 
