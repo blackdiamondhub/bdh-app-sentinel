@@ -37,6 +37,9 @@
         <div class="sn-tool{% if not tool.ok %} sn-bad{% endif %}">→ {{ tool.name }} {{ tool.args|default_if_none:"(bad arguments)" }}{% if tool.ok %} ✓{% else %} ✗ {{ tool.error }}{% endif %}</div>
         {% endfor %}
         {% if t.assistant %}<div><span class="sn-who">Assistant</span>{{ t.assistant }}</div>{% endif %}
+        {% for issue in t.issues %}
+        <div class="sn-tool sn-bad">⚠ {% if issue.recovery %}recovery {% endif %}{{ issue.kind }}: {{ issue.reason }}{% if issue.message %} ({{ issue.message }}){% endif %}</div>
+        {% endfor %}
     </div>
     {% empty %}
     <div class="sn-msg">Nothing was said.</div>

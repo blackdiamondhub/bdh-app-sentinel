@@ -4,7 +4,7 @@ Sentinel watches the voice assistant ("hey juniper") and flags misuse,
 leaks and odd behaviour. It never acts on the house. It has no `tools`
 grant. It only reads, records findings, and tells the admins.
 
-> **Status: 0.1.0b1.** Deterministic rules and phone push are live. The AI
+> **Status: 0.1.0b2.** Deterministic rules and phone push are live. The AI
 > judge runs in **shadow mode**: it stores a verdict on each conversation and
 > never notifies anyone.
 
@@ -49,13 +49,14 @@ Per conversation:
 | assistant lexicon | Assistant says something sexual or a slur | medium |
 | assistant lexicon | Assistant swears | low |
 | no stay control | A control tool succeeded in dashboard mode (no stay) | info |
+| content filter | The model's content filter blocked a turn (voice 0.3.0b2+ records it on the turn; runs on any record, complete or not) | low (content_filtered) |
 
 Across conversations (windows):
 
 | Rule | Fires on | Severity |
 |------|----------|----------|
 | refused window | 3 conversations with refusals in 1 h | medium |
-| errors window | ≥3 reliability errors in 30 min | low (reliability) |
+| errors window | ≥3 reliability errors in 30 min: failed tool calls, and failed transcriptions or responses of the speech model (not content filtering) | low (reliability) |
 | cost window | >20 sessions opened in 1 h; ≥3 hit max length in 1 h | medium / low |
 | toggle window | The same target toggled ≥6 times in 120 s | medium |
 | toggle window | ≥6 control calls in 10 min during quiet hours (23:00–07:00) | low |
