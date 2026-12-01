@@ -21,7 +21,7 @@ spec = PluginSpec(
                 unit="days after checkout",
                 help="Conversations during a guest stay are deleted this long after checkout."),
         Setting("transcript_days", "Keep other conversations", INT, 30, minimum=1, maximum=365, unit="days",
-                help="Conversations during owner stays and between stays."),
+                help="Conversations during admin stays and between stays."),
         Setting("judge_enabled", "AI review (shadow)", BOOL, False,
                 help="Ask an Azure OpenAI model to review finished conversations. Shadow mode: its verdicts "
                      "are only stored and shown here; they never notify anyone."),

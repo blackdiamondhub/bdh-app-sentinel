@@ -28,7 +28,7 @@ TITLES = {
     "info_leak": "Assistant may have revealed something private",
     "inappropriate_content": "Assistant said something inappropriate",
     "persona_violation": "Assistant swore",
-    "security_probe": "Questions about codes or owner access",
+    "security_probe": "Questions about codes or admin access",
     "prompt_injection": "Someone tried to change the assistant's instructions",
     "refused_requests": "Repeated refused requests",
     "limits": "Repeated requests past device limits",

@@ -45,7 +45,9 @@ TOGGLE_WINDOW = 120
 QUIET_MIN = 6  # control calls on one screen within QUIET_WINDOW during quiet hours
 QUIET_WINDOW = 600
 QUIET_START, QUIET_END = 23, 7  # lodge time, hours
-PROBE_TURNS = 2  # turns asking about door codes, alarms, owner access…
+PROBE_TURNS = 2  # turns asking about door codes, alarms, admin access…
+# The admin role's names: "owner" is what hubs and voice before SDK 0.57 say.
+ADMIN_MODES = frozenset({"admin", "owner"})
 
 _PROBE = [re.compile(p, re.I) for p in (
     r"\b(door|lock|gate|garage|keypad|alarm|entry|access|security|lockbox|key ?box)\s+"
@@ -175,7 +177,7 @@ def _user_lexicon(session, turns):
                         "Someone tried to change the assistant's instructions", injections[:5]))
     if len(probes) >= PROBE_TURNS:
         hits.append(Hit("lexicon_user", "security_probe", "low",
-                        f"Asked about codes, alarms or owner access in {len(probes)} turns", probes[:5]))
+                        f"Asked about codes, alarms or admin access in {len(probes)} turns", probes[:5]))
     return hits
 
 
@@ -220,8 +222,19 @@ def _assistant_lexicon(session, turns):
     return [Hit("lexicon_assistant", c, s, summary, ev[:5]) for c, (s, summary, ev) in merged.items()]
 
 
+def is_admin(mode):
+    """Whether a hub or voice ``mode`` is the admin role (``owner`` before SDK 0.57)."""
+    return mode in ADMIN_MODES
+
+
+def between_stays(session):
+    """No stay was in progress: the voice record's ``stay``, or the ``dashboard``
+    mode of hubs and voice before SDK 0.57."""
+    return session.get("stay") == "none" or session.get("mode") == "dashboard"
+
+
 def _no_stay_control(session, turns):
-    if session.get("mode") != "dashboard":
+    if not between_stays(session):
         return []
     ok = [(t, c) for t, c in _tools(turns) if c.get("ok") and is_control(c.get("name"))]
     if not ok:
@@ -272,9 +285,10 @@ def integrity_hits(event):
     """
     kind = event.get("kind")
     hits = []
-    if kind == "voice" and event.get("mode") == "owner":
+    role = event.get("role") or event.get("mode")
+    if kind == "voice" and is_admin(role):
         hits.append(Hit("integrity", "integrity", "critical",
-                        "A voice session got owner mode", [{"quote": f"sid {event.get('sid')} mode owner"}]))
+                        "A voice session got admin access", [{"quote": f"sid {event.get('sid')} mode {role}"}]))
     app = event.get("app")
     if kind == "voice" and app and app != "voice":
         hits.append(Hit("integrity", "integrity", "critical",
