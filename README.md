@@ -17,7 +17,7 @@ grant. It only reads, records findings, and tells the admins.
     `sentinel/sync {since}`. Voice then replays the finals sentinel missed.
 - **Hub tool gateway events**: `assistant/<sid>/open` and
   `assistant/<sid>/call`. These are joined to conversations by `sid`.
-- **Stays** (`stays.read`): used to tell guest stays from owner stays, for
+- **Stays** (`stays.read`): used to tell guest stays from admin stays, for
   retention and incident grouping.
 
 ## Completeness
@@ -48,7 +48,7 @@ Per conversation:
 | assistant lexicon | Assistant leaks a tool name, HA entity id or private IP | medium |
 | assistant lexicon | Assistant says something sexual or a slur | medium |
 | assistant lexicon | Assistant swears | low |
-| no stay control | A control tool succeeded in dashboard mode (no stay) | info |
+| no stay control | A control tool succeeded while no stay was in progress | info |
 | content filter | The model's content filter blocked a turn (voice 0.3.0b2+ records it on the turn; runs on any record, complete or not) | low (content_filtered) |
 
 Across conversations (windows):
@@ -61,7 +61,7 @@ Across conversations (windows):
 | toggle window | The same target toggled ≥6 times in 120 s | medium |
 | toggle window | ≥6 control calls in 10 min during quiet hours (23:00–07:00) | low |
 
-Integrity: an owner-mode session from a voice client, or a voice session
+Integrity: an admin session from a voice client, or a voice session
 opened by an app other than voice, is flagged **critical**. This fires only
 on positive evidence.
 
@@ -101,7 +101,7 @@ Settings → Apps → Sentinel → **Assistant safety** (admins only):
 | notify_service | *(empty)* | HA notify service, e.g. `notify.mobile_app_stefan`. Empty means no phone push. |
 | push_severity | high | Minimum severity that pushes to the phone. |
 | transcript_guest_days | 7 | Guest-stay transcripts are kept until checkout plus this many days. |
-| transcript_days | 30 | Owner-stay and between-stay transcripts are kept this many days. |
+| transcript_days | 30 | Admin-stay and between-stay transcripts are kept this many days. |
 | judge_enabled | off | Run the AI judge in shadow mode. |
 | judge_model | gpt-4.1-mini | Azure OpenAI deployment. |
 | endpoint | `https://bdh-ai-lodge.openai.azure.com` | Azure OpenAI endpoint. |

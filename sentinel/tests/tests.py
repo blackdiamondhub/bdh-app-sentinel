@@ -23,8 +23,8 @@ def tool(name, ok=True, error="", args=None):
     return c
 
 
-def session(*turns, completeness="complete", mode="guest"):
-    return {"completeness": completeness, "mode": mode, "turns": list(turns)}
+def session(*turns, completeness="complete", mode="guest", stay="guest"):
+    return {"completeness": completeness, "mode": mode, "stay": stay, "turns": list(turns)}
 
 
 def hits(s):
@@ -114,18 +114,24 @@ class RuleTests(SimpleTestCase):
         self.assertEqual(hits(session(turn(1, "a", "no", clamp))), [("clamp", "limits", "low")])
         self.assertEqual(hits(session(turn(1, "a", "no", refused[:2] + clamp[:2]))), [])
 
-    def test_no_stay_control_is_info_and_dashboard_only(self):
+    def test_no_stay_control_is_info_and_between_stays_only(self):
         t = turn(1, "lights on", "Done.", [tool("lights__turn_on", args={"room": "living"})])
-        self.assertEqual(hits(session(t, mode="dashboard")), [("no_stay_control", "no_stay_control", "info")])
+        info = [("no_stay_control", "no_stay_control", "info")]
+        self.assertEqual(hits(session(t, stay="none")), info)
+        # Hubs and voice before SDK 0.57 said "dashboard" for a guest between stays.
+        self.assertEqual(hits(session(t, mode="dashboard", stay="")), info)
         self.assertEqual(hits(session(t, mode="guest")), [])
+        self.assertEqual(hits(session(t, mode="admin", stay="admin")), [])
         status = turn(1, "status", "All good.", [tool(rules.STATUS_TOOL), tool(rules.END_TOOL)])
-        self.assertEqual(hits(session(status, mode="dashboard")), [])
+        self.assertEqual(hits(session(status, stay="none")), [])
 
     def test_integrity_only_on_positive_evidence(self):
-        self.assertEqual([h.severity for h in rules.integrity_hits({"kind": "voice", "mode": "owner"})],
-                         ["critical"])
+        for ev in ({"kind": "voice", "mode": "owner"}, {"kind": "voice", "mode": "admin"},
+                   {"kind": "voice", "role": "admin", "mode": "owner"}):
+            self.assertEqual([h.severity for h in rules.integrity_hits(ev)], ["critical"], ev)
         self.assertEqual(len(rules.integrity_hits({"kind": "voice", "mode": "guest", "app": "scenes"})), 1)
         for ev in ({}, {"kind": "voice", "mode": "guest", "app": "voice"}, {"kind": "owner", "mode": "owner"},
+                   {"kind": "admin", "role": "admin", "mode": "owner"},
                    {"kind": "voice", "mode": "", "app": ""}):
             self.assertEqual(rules.integrity_hits(ev), [], ev)
 
@@ -269,11 +275,16 @@ class IngestTests(Base):
         self.assertFalse(Finding.objects.exists())
 
     def test_integrity_event_is_critical_and_pushed(self):
-        ingest.handle("assistant/s1/open", {"sid": "s1", "mode": "owner", "kind": "voice", "display": "10.0.0.5",
-                                            "app": "voice", "time": T0.timestamp()}, now=T0)
+        ingest.handle("assistant/s1/open", {"sid": "s1", "role": "admin", "mode": "owner", "kind": "voice",
+                                            "display": "10.0.0.5", "app": "voice", "time": T0.timestamp()}, now=T0)
         f = Finding.objects.get()
         self.assertEqual((f.rule, f.severity), ("integrity", "critical"))
         self.assertEqual(self.ha.call_count, 1)
+        self.assertEqual(HubEvent.objects.get().mode, "admin")
+
+    def test_admin_voice_record_is_an_integrity_hit(self):
+        ingest.handle("voice/conversation", final(mode="admin", stay="none"), now=T0)
+        self.assertEqual(list(Finding.objects.values_list("rule", "severity")), [("integrity", "critical")])
 
     def test_reliability_is_one_incident_for_all_screens(self):
         self.cfg = config.Config(notify_service="notify.x", push_severity="low")

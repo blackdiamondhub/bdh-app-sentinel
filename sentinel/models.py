@@ -15,7 +15,7 @@ class Session(models.Model):
     ip = models.CharField(max_length=64, blank=True)
     mode = models.CharField(max_length=20, blank=True)
     model = models.CharField(max_length=64, blank=True)
-    stay = models.CharField(max_length=20, blank=True)  # guest / owner / none / unknown
+    stay = models.CharField(max_length=20, blank=True)  # guest / admin (owner before 0.57) / none / unknown
     stay_key = models.CharField(max_length=200, blank=True)
     stay_checkout = models.DateTimeField(null=True, blank=True)
     started_at = models.DateTimeField(null=True, blank=True)
