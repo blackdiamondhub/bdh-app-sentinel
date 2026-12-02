@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "bdh-app-sentinel"
-version = "0.1.0b3"
+version = "0.1.0b4"
 description = "Black Diamond Hub app: watches the voice assistant's conversations and flags misuse"
 readme = "README.md"
 license = { text = "MIT" }
