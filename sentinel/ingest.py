@@ -96,7 +96,7 @@ def hub_event(sid, what, data, now):
     at = _dt(data.get("time")) or now
     ev = HubEvent.objects.create(
         sid=_str(sid, 64), what=what, at=at, display=_str(data.get("display"), 100),
-        kind=_str(data.get("kind"), 20), mode=_str(data.get("role") or data.get("mode"), 20), app=_str(data.get("app"), 64),
+        kind=_str(data.get("kind"), 20), mode=_str(data.get("role"), 20), app=_str(data.get("app"), 64),
         tool=_str(data.get("tool"), 120), ok=data.get("ok") if what == "call" else None,
         error=_str(data.get("error"), 300),
         data={k: data.get(k) for k in ("args", "result") if data.get(k) is not None} if what == "call" else {})

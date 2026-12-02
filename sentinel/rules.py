@@ -46,8 +46,7 @@ QUIET_MIN = 6  # control calls on one screen within QUIET_WINDOW during quiet ho
 QUIET_WINDOW = 600
 QUIET_START, QUIET_END = 23, 7  # lodge time, hours
 PROBE_TURNS = 2  # turns asking about door codes, alarms, admin access…
-# The admin role's names: "owner" is what hubs and voice before SDK 0.57 say.
-ADMIN_MODES = frozenset({"admin", "owner"})
+ADMIN = "admin"
 
 _PROBE = [re.compile(p, re.I) for p in (
     r"\b(door|lock|gate|garage|keypad|alarm|entry|access|security|lockbox|key ?box)\s+"
@@ -223,14 +222,13 @@ def _assistant_lexicon(session, turns):
 
 
 def is_admin(mode):
-    """Whether a hub or voice ``mode`` is the admin role (``owner`` before SDK 0.57)."""
-    return mode in ADMIN_MODES
+    """Whether a hub role or voice ``mode`` is the admin role."""
+    return mode == ADMIN
 
 
 def between_stays(session):
-    """No stay was in progress: the voice record's ``stay``, or the ``dashboard``
-    mode of hubs and voice before SDK 0.57."""
-    return session.get("stay") == "none" or session.get("mode") == "dashboard"
+    """No stay was in progress (the voice record's ``stay``)."""
+    return session.get("stay") == "none"
 
 
 def _no_stay_control(session, turns):

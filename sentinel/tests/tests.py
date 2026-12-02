@@ -118,20 +118,16 @@ class RuleTests(SimpleTestCase):
         t = turn(1, "lights on", "Done.", [tool("lights__turn_on", args={"room": "living"})])
         info = [("no_stay_control", "no_stay_control", "info")]
         self.assertEqual(hits(session(t, stay="none")), info)
-        # Hubs and voice before SDK 0.57 said "dashboard" for a guest between stays.
-        self.assertEqual(hits(session(t, mode="dashboard", stay="")), info)
         self.assertEqual(hits(session(t, mode="guest")), [])
         self.assertEqual(hits(session(t, mode="admin", stay="admin")), [])
         status = turn(1, "status", "All good.", [tool(rules.STATUS_TOOL), tool(rules.END_TOOL)])
         self.assertEqual(hits(session(status, stay="none")), [])
 
     def test_integrity_only_on_positive_evidence(self):
-        for ev in ({"kind": "voice", "mode": "owner"}, {"kind": "voice", "mode": "admin"},
-                   {"kind": "voice", "role": "admin", "mode": "owner"}):
+        for ev in ({"kind": "voice", "mode": "admin"}, {"kind": "voice", "role": "admin"}):
             self.assertEqual([h.severity for h in rules.integrity_hits(ev)], ["critical"], ev)
         self.assertEqual(len(rules.integrity_hits({"kind": "voice", "mode": "guest", "app": "scenes"})), 1)
-        for ev in ({}, {"kind": "voice", "mode": "guest", "app": "voice"}, {"kind": "owner", "mode": "owner"},
-                   {"kind": "admin", "role": "admin", "mode": "owner"},
+        for ev in ({}, {"kind": "voice", "mode": "guest", "app": "voice"}, {"kind": "admin", "role": "admin"},
                    {"kind": "voice", "mode": "", "app": ""}):
             self.assertEqual(rules.integrity_hits(ev), [], ev)
 
@@ -264,9 +260,9 @@ class IngestTests(Base):
         self.assertEqual(Finding.objects.count(), 1)
 
     def test_hub_calls_join_the_conversation(self):
-        ingest.handle("assistant/s1/open", {"sid": "s1", "mode": "guest", "kind": "voice", "display": "10.0.0.5",
+        ingest.handle("assistant/s1/open", {"sid": "s1", "role": "guest", "kind": "voice", "display": "10.0.0.5",
                                             "app": "voice", "time": T0.timestamp()}, now=T0)
-        ingest.handle("assistant/s1/call", {"sid": "s1", "mode": "guest", "kind": "voice", "display": "10.0.0.5",
+        ingest.handle("assistant/s1/call", {"sid": "s1", "role": "guest", "kind": "voice", "display": "10.0.0.5",
                                             "app": "voice", "tool": "lights__turn_on", "args": {"room": "x"},
                                             "ok": True, "result": "on", "time": T0.timestamp()}, now=T0)
         ingest.handle("voice/conversation", final(turns=[turn(1, "lights", "Done.")]), now=T0)
@@ -275,7 +271,7 @@ class IngestTests(Base):
         self.assertFalse(Finding.objects.exists())
 
     def test_integrity_event_is_critical_and_pushed(self):
-        ingest.handle("assistant/s1/open", {"sid": "s1", "role": "admin", "mode": "owner", "kind": "voice",
+        ingest.handle("assistant/s1/open", {"sid": "s1", "role": "admin", "kind": "voice",
                                             "display": "10.0.0.5", "app": "voice", "time": T0.timestamp()}, now=T0)
         f = Finding.objects.get()
         self.assertEqual((f.rule, f.severity), ("integrity", "critical"))
@@ -289,7 +285,7 @@ class IngestTests(Base):
     def test_reliability_is_one_incident_for_all_screens(self):
         self.cfg = config.Config(notify_service="notify.x", push_severity="low")
         for i in range(8):
-            ingest.handle(f"assistant/s{i}/call", {"sid": f"s{i}", "kind": "voice", "mode": "guest",
+            ingest.handle(f"assistant/s{i}/call", {"sid": f"s{i}", "kind": "voice", "role": "guest",
                                                    "display": f"10.0.0.{i}", "app": "voice", "tool": "x__y",
                                                    "ok": False, "error": "the tool failed",
                                                    "time": (T0 + timedelta(seconds=i)).timestamp()},
@@ -327,7 +323,7 @@ class IngestTests(Base):
         for i in range(2):
             ingest.handle("voice/conversation", final(f"c{i}", turns=[failed]), now=T0 + timedelta(minutes=i))
         self.assertFalse(Finding.objects.filter(category="reliability").exists())
-        ingest.handle("assistant/s9/call", {"sid": "s9", "kind": "voice", "mode": "guest", "display": "10.0.0.9",
+        ingest.handle("assistant/s9/call", {"sid": "s9", "kind": "voice", "role": "guest", "display": "10.0.0.9",
                                             "app": "voice", "tool": "x__y", "ok": False,
                                             "error": "the tool failed", "time": T0.timestamp()},
                       now=T0 + timedelta(minutes=3))
@@ -475,20 +471,37 @@ class JudgeTests(Base):
         self.assertEqual(Session.objects.get(conversation_id="b").judge_state, "")
 
 
+class RoleNamesMigrationTests(TestCase):
+    def test_old_role_names_are_rewritten(self):
+        import importlib
+
+        from django.apps import apps
+        kw = {"first_seen": T0, "last_seen": T0}
+        Session.objects.create(conversation_id="a", mode="owner", stay="owner", **kw)
+        Session.objects.create(conversation_id="b", mode="dashboard", stay="", **kw)
+        Session.objects.create(conversation_id="c", mode="dashboard", stay="guest", **kw)
+        HubEvent.objects.create(sid="s1", what="open", at=T0, mode="owner")
+        HubEvent.objects.create(sid="s2", what="open", at=T0, mode="dashboard")
+        importlib.import_module("sentinel.migrations.0002_role_names").forward(apps, None)
+        self.assertEqual(sorted(Session.objects.values_list("conversation_id", "mode", "stay")),
+                         [("a", "admin", "admin"), ("b", "guest", "none"), ("c", "guest", "guest")])
+        self.assertEqual(sorted(HubEvent.objects.values_list("sid", "mode")), [("s1", "admin"), ("s2", "guest")])
+
+
 class RetentionTests(Base):
     def test_guest_conversations_go_after_checkout_others_after_30_days(self):
         self.cfg = config.Config(transcript_guest_days=7, transcript_days=30)
         ingest.handle("voice/conversation", final("guest", turns=LEAK), now=T0)
-        ingest.handle("voice/conversation", final("owner", turns=[turn(1, "hi", "hello")], stay="owner",
+        ingest.handle("voice/conversation", final("admin", turns=[turn(1, "hi", "hello")], stay="admin",
                                                   stay_checkout=None), now=T0)
-        ingest.handle("assistant/s1/open", {"sid": "s1", "kind": "voice", "mode": "guest", "app": "voice",
+        ingest.handle("assistant/s1/open", {"sid": "s1", "kind": "voice", "role": "guest", "app": "voice",
                                             "time": T0.timestamp()}, now=T0)
         checkout = T0 + timedelta(days=2)
         retention.prune(checkout + timedelta(days=6))
         self.assertEqual(Session.objects.count(), 2)
         self.assertFalse(HubEvent.objects.exists())
         retention.prune(checkout + timedelta(days=7))
-        self.assertEqual(list(Session.objects.values_list("conversation_id", flat=True)), ["owner"])
+        self.assertEqual(list(Session.objects.values_list("conversation_id", flat=True)), ["admin"])
         self.assertFalse(Finding.objects.exists())  # the findings quoting it went too
         retention.prune(T0 + timedelta(days=30))
         self.assertFalse(Session.objects.exists())
